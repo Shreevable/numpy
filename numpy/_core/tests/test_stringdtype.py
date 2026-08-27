@@ -272,6 +272,51 @@ def test_pystr_scalar_ufunc_at_preserves_nulls():
     assert arr[0] == "xy\0"
 
 
+def test_append_preserves_trailing_nulls():
+    arr = np.array(["a", "x\x00"], dtype=StringDType())
+    assert np.append(arr, "x\x00").tolist() == ["a", "x\x00", "x\x00"]
+    assert np.append(arr, ["x\x00", "y\x00\x00"]).tolist() == \
+        ["a", "x\x00", "x\x00", "y\x00\x00"]
+    assert np.append(arr, np.str_("x\x00")).tolist() == ["a", "x\x00", "x\x00"]
+    arr2 = np.array([["a\x00", "b"]], dtype=StringDType())
+    out = np.append(arr2, [["y\x00\x00", "z\x00"]], axis=0)
+    assert out.tolist() == [["a\x00", "b"], ["y\x00\x00", "z\x00"]]
+
+
+def test_pad_constant_values_preserves_trailing_nulls():
+    arr = np.array(["a", "x\x00"], dtype=StringDType())
+    assert np.pad(arr, 1, constant_values="x\x00").tolist() == \
+        ["x\x00", "a", "x\x00", "x\x00"]
+    assert np.pad(arr, 1, constant_values="\x00\x00").tolist() == \
+        ["\x00\x00", "a", "x\x00", "\x00\x00"]
+    assert np.pad(arr, 1, constant_values=("p\x00", "q\x00\x00")).tolist() == \
+        ["p\x00", "a", "x\x00", "q\x00\x00"]
+
+
+@pytest.mark.parametrize("kind", [None, "sort"])
+def test_isin_preserves_trailing_nulls(kind):
+    arr = np.array(["a", "x\x00"], dtype=StringDType())
+    assert np.isin(arr, ["x\x00"], kind=kind).tolist() == [False, True]
+    assert np.isin("x\x00", arr, kind=kind).item() is True
+    assert np.isin(["x\x00", "q"], arr, kind=kind).tolist() == [True, False]
+    assert np.setdiff1d(arr, ["x\x00"], assume_unique=True).tolist() == ["a"]
+
+
+def test_select_preserves_trailing_nulls():
+    arr = np.array(["a", "b"], dtype=StringDType())
+    out = np.select([[True, False], [False, True]], [arr, "x\x00"], default="")
+    assert out.tolist() == ["a", "x\x00"]
+    out2 = np.select([[True, False], [False, True]],
+                     [arr, np.str_("x\x00")], default="")
+    assert out2.tolist() == ["a", "x\x00"]
+    out3 = np.select([[False, False]], [arr], default="z\x00\x00")
+    assert out3.tolist() == ["z\x00\x00", "z\x00\x00"]
+    # regression: plain-str choicelist without StringDType must still work
+    x = np.arange(3)
+    out4 = np.select([x == 0, x == 1], ["a", "b"], "default")
+    assert out4.tolist() == ["a", "b", "default"]
+
+
 def test_pystr_scalar_ufunc_operand_any_instance(dtype):
     arr = np.array(["abc\0"], dtype=dtype)
     assert_array_equal(arr == "abc\0", [True])
