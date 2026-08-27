@@ -4,6 +4,7 @@
 import functools
 import math
 import types
+import warnings
 
 import numpy as np
 
@@ -3486,7 +3487,7 @@ def amin(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
 
 
 def _minmax_dispatcher(a, axis=None, out=None, keepdims=None, initial=None,
-                       where=None):
+                       where=None, nan_policy=None):
     return (a, *out) if type(out) is tuple else (a, out)
 
 
@@ -3495,7 +3496,7 @@ def _minmax_dispatcher(a, axis=None, out=None, keepdims=None, initial=None,
     reduction=(um.minimummaximum, overrides._ReductionKind.MIN_MAX),
 )
 def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
-           where=np._NoValue):
+           where=np._NoValue, nan_policy='propagate'):
     """
     Return the minimum and maximum of an array or along an axis.
 
@@ -3526,6 +3527,20 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     where : array_like of bool, optional
         Elements to compare for the minimum and maximum. See
         `~numpy.ufunc.reduce` for details.
+    nan_policy : {'propagate', 'omit', 'raise'}, optional
+        Defines how to handle input NaNs.
+
+        * 'propagate': if at least one item is NaN, the corresponding
+          output value will be NaN as well (default).
+        * 'omit': NaNs are ignored, as in `nanmin`/`nanmax`. If every
+          considered item in a slice is NaN, a ``RuntimeWarning`` is
+          raised and NaN is returned for that slice.
+        * 'raise': a ``ValueError`` is raised if `a` contains any NaN.
+
+        Only floating-point and complex dtypes can contain NaN, so
+        `nan_policy` has no effect for other dtypes.
+
+        .. versionadded:: 2.6.0
 
     Returns
     -------
@@ -3541,12 +3556,17 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
         The minimum value of an array along a given axis, propagating any NaNs.
     max :
         The maximum value of an array along a given axis, propagating any NaNs.
+    nanmin :
+        The minimum value of an array along a given axis, ignoring any NaNs.
+    nanmax :
+        The maximum value of an array along a given axis, ignoring any NaNs.
 
     Notes
     -----
-    NaN values are propagated, that is if at least one item is NaN, the
-    corresponding output value will be NaN as well. To ignore NaN values
-    use `nanmin` and `nanmax`.
+    By default (``nan_policy='propagate'``), NaN values are propagated,
+    that is if at least one item is NaN, the corresponding output value
+    will be NaN as well. To ignore NaN values instead, either use
+    `nanmin`/`nanmax`, or pass ``nan_policy='omit'``.
 
     Examples
     --------
@@ -3562,7 +3582,76 @@ def minmax(a, axis=None, out=None, keepdims=np._NoValue, initial=np._NoValue,
     >>> np.minmax(a, axis=1)     # along the second axis
     (array([0, 2]), array([1, 3]))
 
+    >>> a = np.array([1.0, np.nan, 3.0])
+    >>> np.minmax(a)
+    (np.float64(nan), np.float64(nan))
+    >>> np.minmax(a, nan_policy='omit')
+    (np.float64(1.0), np.float64(3.0))
+    >>> np.minmax(a, nan_policy='raise')
+    Traceback (most recent call last):
+        ...
+    ValueError: Input contains NaN values, which is disallowed when nan_policy='raise'.
+
     """
+    if nan_policy not in ('propagate', 'omit', 'raise'):
+        raise ValueError(
+            "nan_policy must be one of 'propagate', 'omit', or 'raise' "
+            f"(got {nan_policy!r})"
+        )
+
+    if nan_policy != 'propagate':
+        arr = asanyarray(a)
+        if arr.dtype.kind in 'fc':
+            if arr.dtype.kind == 'f':
+                nan_mask = um.isnan(arr)
+            else:
+                nan_mask = um.isnan(arr.real) | um.isnan(arr.imag)
+
+            considered_nan = nan_mask
+            if where is not np._NoValue:
+                considered_nan = considered_nan & asanyarray(where)
+
+            if nan_policy == 'raise':
+                if considered_nan.any():
+                    raise ValueError(
+                        "Input contains NaN values, which is disallowed "
+                        "when nan_policy='raise'."
+                    )
+            else:  # nan_policy == 'omit'
+                valid = ~nan_mask
+                if where is not np._NoValue:
+                    valid = valid & asanyarray(where)
+
+                if initial is not np._NoValue:
+                    initial_min, initial_max = (
+                        initial if type(initial) is tuple
+                        else (initial, initial))
+                else:
+                    real_dtype = (arr.real.dtype if arr.dtype.kind == 'c'
+                                  else arr.dtype)
+                    finfo = np.finfo(real_dtype)
+                    initial_min, initial_max = finfo.max, finfo.min
+
+                min_res, max_res = _wrapreduction(
+                    arr, um.minimummaximum, 'minmax', axis, None, out,
+                    keepdims, (initial_min, initial_max), valid)
+
+                kd = False if keepdims is np._NoValue else keepdims
+                all_nan = np.all(nan_mask, axis=axis, keepdims=kd)
+                if np.any(all_nan):
+                    warnings.warn("All-NaN slice encountered",
+                                  RuntimeWarning, stacklevel=2)
+                    nan_val = arr.dtype.type(np.nan)
+                    if np.ndim(min_res) == 0:
+                        min_res, max_res = nan_val, nan_val
+                    else:
+                        np.copyto(min_res, nan_val, where=all_nan)
+                        np.copyto(max_res, nan_val, where=all_nan)
+
+                return min_res, max_res
+
+        a = arr
+
     try:
         return _wrapreduction(a, um.minimummaximum, 'minmax', axis, None, out,
                               keepdims, initial, where)

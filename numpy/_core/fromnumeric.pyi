@@ -120,6 +120,8 @@ type _PyArray[_T] = list[_T] | tuple[_T, ...]
 # `int` also covers `bool`
 type _PyScalar = complex | bytes | str
 
+type _NanPolicy = Literal["propagate", "omit", "raise"]
+
 type _0D = tuple[()]
 type _1D = tuple[int]
 type _2D = tuple[int, int]
@@ -1873,6 +1875,7 @@ def minmax[ScalarT: np.generic](
     keepdims: Literal[False] | _NoValueType = ...,
     initial: _NumberLike_co | tuple[_NumberLike_co, _NumberLike_co] | _NoValueType = ...,
     where: _ArrayLikeBool_co | _NoValueType = ...,
+    nan_policy: _NanPolicy = ...,
 ) -> tuple[ScalarT, ScalarT]: ...
 @overload
 def minmax(
@@ -1882,6 +1885,7 @@ def minmax(
     keepdims: bool | _NoValueType = ...,
     initial: _NumberLike_co | tuple[_NumberLike_co, _NumberLike_co] | _NoValueType = ...,
     where: _ArrayLikeBool_co | _NoValueType = ...,
+    nan_policy: _NanPolicy = ...,
 ) -> tuple[Any, Any]: ...
 @overload
 def minmax[ArrayT: np.ndarray](
@@ -1891,6 +1895,7 @@ def minmax[ArrayT: np.ndarray](
     keepdims: bool | _NoValueType = ...,
     initial: _NumberLike_co | tuple[_NumberLike_co, _NumberLike_co] | _NoValueType = ...,
     where: _ArrayLikeBool_co | _NoValueType = ...,
+    nan_policy: _NanPolicy = ...,
 ) -> tuple[ArrayT, ArrayT]: ...
 @overload
 def minmax[ArrayT: np.ndarray](
@@ -1901,6 +1906,7 @@ def minmax[ArrayT: np.ndarray](
     keepdims: bool | _NoValueType = ...,
     initial: _NumberLike_co | tuple[_NumberLike_co, _NumberLike_co] | _NoValueType = ...,
     where: _ArrayLikeBool_co | _NoValueType = ...,
+    nan_policy: _NanPolicy = ...,
 ) -> tuple[ArrayT, ArrayT]: ...
 
 # keep in sync with `cumsum` above (minus `timedelta64` and `StringDType`)

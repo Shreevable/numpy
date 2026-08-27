@@ -6202,6 +6202,68 @@ class TestMinMax:
         assert_equal(np.minmax(a), (np.min(a), np.max(a)))
         assert_equal(np.minmax(a), (1, 3))
 
+    def test_minmax_nan_policy_invalid(self):
+        assert_raises(ValueError, np.minmax, [1, 2, 3], nan_policy='bogus')
+
+    def test_minmax_nan_policy_propagate_is_default(self):
+        a = np.array([1.0, np.nan, 3.0])
+        assert_equal(np.minmax(a), np.minmax(a, nan_policy='propagate'))
+        assert_(np.isnan(np.minmax(a)).all())
+
+    def test_minmax_nan_policy_omit(self):
+        a = np.array([1.0, np.nan, 3.0, -2.0])
+        assert_equal(np.minmax(a, nan_policy='omit'),
+                     (np.nanmin(a), np.nanmax(a)))
+
+        a2 = np.array([[1.0, np.nan], [3.0, 4.0]])
+        assert_equal(np.minmax(a2, axis=0, nan_policy='omit'),
+                     (np.nanmin(a2, axis=0), np.nanmax(a2, axis=0)))
+        assert_equal(np.minmax(a2, axis=1, nan_policy='omit'),
+                     (np.nanmin(a2, axis=1), np.nanmax(a2, axis=1)))
+
+    def test_minmax_nan_policy_omit_all_nan(self):
+        a = np.array([np.nan, np.nan])
+        with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+            lo, hi = np.minmax(a, nan_policy='omit')
+        assert_(np.isnan(lo) and np.isnan(hi))
+
+        a2 = np.array([[np.nan, np.nan], [1.0, 2.0]])
+        with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+            lo, hi = np.minmax(a2, axis=1, nan_policy='omit')
+        assert_(np.isnan(lo[0]) and np.isnan(hi[0]))
+        assert_equal((lo[1], hi[1]), (1.0, 2.0))
+
+    def test_minmax_nan_policy_raise(self):
+        a = np.array([1.0, np.nan, 3.0])
+        assert_raises(ValueError, np.minmax, a, nan_policy='raise')
+        # no error when there's nothing to raise about
+        assert_equal(np.minmax(a[[0, 2]], nan_policy='raise'), (1.0, 3.0))
+
+    def test_minmax_nan_policy_non_float_is_noop(self):
+        # dtypes that can't hold NaN are unaffected by nan_policy
+        a = np.array([3, 1, 2])
+        assert_equal(np.minmax(a, nan_policy='omit'), (1, 3))
+        assert_equal(np.minmax(a, nan_policy='omit'), np.minmax(a))
+        assert_equal(np.minmax(a, nan_policy='raise'), np.minmax(a))
+
+    def test_minmax_nan_policy_complex(self):
+        a = np.array([1 + 1j, np.nan + 2j, 3 + 3j])
+        lo, hi = np.minmax(a, nan_policy='omit')
+        assert_(not np.isnan(lo) and not np.isnan(hi))
+        assert_raises(ValueError, np.minmax, a, nan_policy='raise')
+
+    def test_minmax_nan_policy_where(self):
+        # a NaN excluded by `where` should not trigger `nan_policy='raise'`
+        a = np.array([1.0, np.nan, 3.0])
+        where = np.array([True, False, True])
+        assert_equal(np.minmax(a, where=where, initial=(np.inf, -np.inf),
+                               nan_policy='raise'), (1.0, 3.0))
+
+    def test_minmax_nan_policy_initial(self):
+        a = np.array([1.0, np.nan, 5.0])
+        assert_equal(np.minmax(a, nan_policy='omit', initial=(10, -10)),
+                     (1.0, 5.0))
+
 
 class TestNewaxis:
     def test_basic(self):

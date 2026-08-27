@@ -1,0 +1,17 @@
+``nan_policy`` keyword for `numpy.minmax`
+------------------------------------------
+`numpy.minmax` (built on top of the not-yet-released ``np.minmax``) now
+accepts a ``nan_policy={'propagate', 'omit', 'raise'}`` keyword controlling
+how NaN values are handled:
+
+* ``'propagate'`` (default): unchanged behavior, NaN values propagate to the
+  result.
+* ``'omit'``: NaNs are ignored, similarly to `numpy.nanmin`/`numpy.nanmax`. If
+  every considered value in a reduced slice is NaN, a ``RuntimeWarning`` is
+  raised and NaN is returned for that slice.
+* ``'raise'``: a ``ValueError`` is raised if the input contains any NaN.
+
+This is a prototype exploring "Path B" of the design discussion in
+`gh-32439 <https://github.com/numpy/numpy/issues/32439>`_, which considers a
+``nan_policy`` keyword as a smaller-scoped alternative to adding a separate
+``np.nanminmax`` function.
