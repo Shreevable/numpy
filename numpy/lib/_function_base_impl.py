@@ -2920,7 +2920,17 @@ def cov(m, y=None, rowvar=True, bias=False, ddof=None, fweights=None,
                       RuntimeWarning, stacklevel=2)
         fact = 0.0
 
+    # Rows (variables) whose observations are all exactly identical have a
+    # mathematically exact variance (and covariance with any other
+    # variable) of zero. Floating-point rounding error in the mean
+    # computed above can otherwise leave spurious nonzero residuals after
+    # centering, producing meaningless nonzero covariances/correlations
+    # for constant inputs (see gh-32446).
+    constant = np.all(X == X[:, :1], axis=1)
+
     X -= avg[:, None]
+    if np.any(constant):
+        X[constant] = 0
     if w is None:
         X_T = X.T
     else:

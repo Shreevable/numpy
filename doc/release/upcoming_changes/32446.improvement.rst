@@ -1,0 +1,10 @@
+``cov`` and ``corrcoef`` no longer fabricate correlations for constant inputs
+------------------------------------------------------------------------------
+`numpy.cov` and `numpy.corrcoef` could previously return a small nonzero
+covariance, or a correlation coefficient close to (or exactly) ``+1``/``-1``,
+for input variables whose observations were all exactly identical. This was
+caused by floating-point rounding error in the mean used for centering, not
+a real correlation. ``cov`` now treats such exactly-constant variables as
+having a variance of exactly zero, so ``corrcoef`` correctly reports ``nan``
+for them, matching the mathematical definition of the Pearson correlation
+coefficient.
