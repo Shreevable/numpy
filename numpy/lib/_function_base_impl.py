@@ -886,6 +886,9 @@ def select(condlist, choicelist, default=0):
     # TODO: This preserves the Python int, float, complex manually to get the
     #       right `result_type` with NEP 50.  Most likely we will grow a better
     #       way to spell this (and this can be replaced).
+    choicelist_orig = list(choicelist)
+    default_orig = default
+
     choicelist = [
         choice if type(choice) in (int, float, complex) else np.asarray(choice)
         for choice in choicelist]
@@ -897,6 +900,19 @@ def select(condlist, choicelist, default=0):
     except TypeError as e:
         msg = f'Choicelist and default value do not have a common dtype: {e}'
         raise TypeError(msg) from None
+
+    if dtype.char == "T":
+        # A different choice/default is already StringDType. Re-derive any
+        # raw (non-ndarray) choices/default directly against that dtype so
+        # trailing NULs are preserved instead of being lost by the
+        # <U>-inferring `np.asarray(choice)` conversion above
+        # (see gh-32431).
+        all_orig = choicelist_orig + [default_orig]
+        choicelist = [
+            np.asarray(orig, dtype=dtype) if not isinstance(orig, np.ndarray)
+            else choice
+            for choice, orig in zip(choicelist, all_orig)
+        ]
 
     # Convert conditions to arrays and broadcast conditions and choices
     # as the shape is needed for the result. Doing it separately optimizes
@@ -5686,6 +5702,14 @@ def append(arr, values, axis=None):
 
     """
     arr = asanyarray(arr)
+    if arr.dtype.char == "T" and not isinstance(values, ndarray):
+        # `values` is a raw Python object (e.g. a `str`/`np.str_` scalar,
+        # or a sequence of such) -- convert it directly to the target
+        # StringDType so trailing NULs are preserved instead of first
+        # being inferred as fixed-width unicode. Must happen before
+        # `ravel`/`concatenate` below, since `concatenate` is itself
+        # dtype-blind for a raw sequence operand (see gh-32431).
+        values = asarray(values, dtype=arr.dtype)
     if axis is None:
         if arr.ndim != 1:
             arr = arr.ravel()

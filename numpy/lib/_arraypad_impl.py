@@ -878,6 +878,11 @@ def pad(array, pad_width, mode='constant', **kwargs):
 
     if mode == "constant":
         values = kwargs.get("constant_values", 0)
+        if array.dtype.char == "T" and not isinstance(values, np.ndarray):
+            # Convert raw values directly to StringDType so trailing NULs
+            # are preserved instead of first being inferred as
+            # fixed-width unicode (see gh-32431).
+            values = np.asarray(values, dtype=array.dtype)
         values = _as_pairs(values, padded.ndim)
         for axis, width_pair, value_pair in zip(axes, pad_width, values):
             roi = _view_roi(padded, original_area_slice, axis)

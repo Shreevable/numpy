@@ -804,6 +804,16 @@ def setxor1d(ar1, ar2, assume_unique=False):
 
 
 def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
+    if (isinstance(ar1, np.ndarray) and ar1.dtype.char == "T"
+            and not isinstance(ar2, np.ndarray)):
+        # `ar2` is a raw Python object being compared against a
+        # StringDType array -- convert it directly so trailing NULs are
+        # preserved (see gh-32431).
+        ar2 = np.asarray(ar2, dtype=ar1.dtype)
+    elif (isinstance(ar2, np.ndarray) and ar2.dtype.char == "T"
+            and not isinstance(ar1, np.ndarray)):
+        ar1 = np.asarray(ar1, dtype=ar2.dtype)
+
     # Ravel both arrays, behavior for the first array could be different
     ar1 = np.asarray(ar1).ravel()
     ar2 = np.asarray(ar2).ravel()
@@ -1071,9 +1081,13 @@ def isin(element, test_elements, assume_unique=False, invert=False, *,
     array([[False,  True],
            [ True, False]])
     """
-    element = np.asarray(element)
+    # Avoid eagerly converting `element` here: if it is a raw Python
+    # object being compared against a StringDType `test_elements` array,
+    # `_isin` needs to see the original object to preserve trailing NULs
+    # (see gh-32431). `np.shape` gives the same shape without forcing a
+    # dtype-losing conversion.
     return _isin(element, test_elements, assume_unique=assume_unique,
-                 invert=invert, kind=kind).reshape(element.shape)
+                 invert=invert, kind=kind).reshape(np.shape(element))
 
 
 def _union1d_dispatcher(ar1, ar2):
