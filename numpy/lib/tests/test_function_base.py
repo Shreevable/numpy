@@ -2872,6 +2872,30 @@ class TestCorrCoef:
         res = corrcoef(cast_A, dtype=test_type)
         assert test_type == res.dtype
 
+    @pytest.mark.parametrize("dtype", [np.float32, np.float64])
+    @pytest.mark.parametrize("n", [1448, 1372])
+    def test_constant_input(self, dtype, n):
+        # gh-32446: exactly constant inputs have zero variance, so the
+        # correlation is mathematically undefined and should be nan, not
+        # a floating-point rounding artifact that happens to look real.
+        x = np.repeat(dtype(1.810), n)
+        y = np.repeat(dtype(0.576), n)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            c = corrcoef(x, y)
+        assert_(np.all(np.isnan(c)))
+
+    def test_constant_input_mixed(self):
+        # gh-32446: a constant variable's row/column should be nan even
+        # when paired with a variable that has real variance, while the
+        # varying variable's own self-correlation is unaffected.
+        x = np.repeat(1.810, 5)
+        y = np.array([0.1, 0.4, 0.2, 0.9, 0.3])
+        with np.errstate(divide='ignore', invalid='ignore'):
+            c = corrcoef(x, y)
+        assert_(np.all(np.isnan(c[0, :])))
+        assert_(np.all(np.isnan(c[:, 0])))
+        assert_almost_equal(c[1, 1], 1.0)
+
 
 class TestCov:
     x1 = np.array([[0, 2], [1, 1], [2, 0]]).T
@@ -2915,6 +2939,17 @@ class TestCov:
             assert_array_equal(cov(self.x1, ddof=5),
                                np.array([[np.inf, -np.inf],
                                          [-np.inf, np.inf]]))
+
+    @pytest.mark.parametrize("dtype", [np.float32, np.float64])
+    @pytest.mark.parametrize("n", [1448, 1372])
+    def test_constant_input(self, dtype, n):
+        # gh-32446: exactly constant inputs have zero variance, so their
+        # covariance (with anything, including themselves) is exactly
+        # zero, not a tiny nonzero floating-point rounding artifact.
+        x = np.repeat(dtype(1.810), n)
+        y = np.repeat(dtype(0.576), n)
+        c = cov(x, y)
+        assert_array_equal(c, np.zeros((2, 2)))
 
     def test_1D_rowvar(self):
         assert_allclose(cov(self.x3), cov(self.x3, rowvar=False))
